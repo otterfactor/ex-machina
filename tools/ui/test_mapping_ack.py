@@ -85,12 +85,22 @@ with sync_playwright() as driver:
     page.locator('#btn-save').click()
     page.wait_for_function("document.querySelector('#status-text').textContent.startsWith('Saved on the device.')")
     assert page.evaluate('savedChannel()') == 5, 'Save trusted the stale host cache'
+    # (sent by live sending, not saved yet)
+    page.evaluate("() => { const c = document.querySelector('#f-channel'); c.value = '5'; c.dispatchEvent(new Event('change')); }")
+    page.wait_for_function("document.querySelector('#chip-sync').textContent === 'On the device, not saved'")
     page.evaluate('switchToFL()')
+    # The mode was switched on the controller after the page read it: Save with no unsent edits must not SET (that ends FL mode; the mock throws).
+    page.locator('#btn-save').click()
+    page.wait_for_function("/^(Saved the standalone|Saving failed|unexpected|no reply)/.test(document.querySelector('#status-text').textContent)")
+    assert page.locator('#status-text').text_content().startswith('Saved the standalone mapping.'), page.locator('#status-text').text_content()
+    assert page.evaluate('savedChannel()') == 6
+    assert page.locator('#f-channel').input_value() == '5'  # the editor still shows the standalone mapping
     page.locator('#btn-read').click()
-    page.wait_for_function("document.querySelector('#chip-sync').textContent === 'FL Studio mapping active'")
+    page.wait_for_function("document.querySelector('#status-text').textContent.startsWith('Read the configuration')")
+    assert page.locator('#chip-sync').text_content() == 'FL Studio mapping active'
     page.locator('#btn-save').click()
     page.wait_for_function("document.querySelector('#status-text').textContent.startsWith('Saved the standalone mapping.')")
-    assert page.evaluate('savedChannel()') == 5
+    assert page.evaluate('savedChannel()') == 6
     assert page.locator('#f-channel').input_value() == '11'
     print('PASS: edits across manual Send, Save and live sending')
     browser.close()

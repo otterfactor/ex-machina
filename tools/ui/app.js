@@ -389,10 +389,17 @@ function writeMapping(save, quiet) {
     if (state.client !== client) return false;
     const bad = M.check(cfg);
     if (bad !== null) { say(`This configuration cannot be sent: ${fieldAt(bad)} is out of range.`, true); return false; }
-    // Loading a slot on the controller does not update the page's cached mapping.
-    const active = save ? (await client.exchange(M.getRequest(), M.CMD.GET)).cfg : null;
-    if (state.client !== client) return false;
-    if (!active || !M.equal(cfg, active)) {
+    let send = true;
+    if (save) {
+      // In FL Studio mode a SET ends that mode, while SAVE alone keeps the standalone mapping that waits: send only edits not sent yet.
+      const fl = (await client.exchange(M.infoRequest(), M.CMD.INFO)).mode === 'fl';
+      if (state.client !== client) return false;
+      // Otherwise compare with the active mapping: loading a slot on the controller does not update the page's cached one.
+      const known = fl ? state.deviceCfg : (await client.exchange(M.getRequest(), M.CMD.GET)).cfg;
+      if (state.client !== client) return false;
+      send = !known || !M.equal(cfg, known);
+    }
+    if (send) {
       const r = await client.exchange(M.setRequest(cfg), M.CMD.SET);
       if (state.client !== client) return false;
       if (r.status !== 0) { say(`The device refused the configuration: ${r.status_text}${r.offset != null ? ` (${fieldAt(r.offset)})` : ''}.`, true); return false; }
